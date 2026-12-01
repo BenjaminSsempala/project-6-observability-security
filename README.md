@@ -4,6 +4,42 @@ Submission workspace for extending the Project CI/CD containerized application w
 
 **Status: starter structure only.** The app is copied from the local `cicd-jenkins-pipeline` project; it does not yet expose `/metrics`. Monitoring and AWS services have not been configured or verified, and evidence and the report still need to be added.
 
+## Target architecture
+
+The proposed setup separates the application and monitoring services across two EC2 instances. Prometheus and Grafana run as containers on the monitoring instance.
+
+```mermaid
+flowchart LR
+    User --> App
+
+    subgraph AppEC2["Application EC2 instance"]
+        App["Existing Node.js app<br/>Docker container · /metrics"]
+        Node["Node Exporter<br/>host metrics"]
+        App -->|container logs| Driver["Docker awslogs driver"]
+    end
+
+    subgraph MonitorEC2["Monitoring EC2 instance"]
+        Prom["Prometheus"]
+        Grafana["Grafana<br/>dashboards and alerts"]
+        Grafana -->|queries| Prom
+    end
+
+    Prom -->|scrapes /metrics| App
+    Prom -->|scrapes host metrics| Node
+    Driver --> CW["CloudWatch Logs"]
+
+    AWS["AWS account activity"] --> Trail["CloudTrail"]
+    Trail --> S3["S3 bucket<br/>encryption + lifecycle policy"]
+    AWS --> GD["GuardDuty<br/>security findings"]
+```
+
+- **Metrics and alerts:** Extend the application to expose `/metrics`. Prometheus scrapes the application and Node Exporter, and Grafana displays latency, requests per second and error rates. Configure an alert for an error rate above 5%, then generate errors to verify it fires.
+- **Application logs:** Docker's [`awslogs` driver](https://docs.docker.com/engine/logging/drivers/awslogs/) sends container logs to CloudWatch Logs.
+- **Account activity:** CloudTrail records AWS activity and delivers logs to an S3 bucket configured with encryption and a lifecycle policy.
+- **Threat detection:** GuardDuty analyzes AWS activity and produces security findings. It receives an independent stream of CloudTrail management events, as described in the [GuardDuty documentation](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_data-sources.html).
+
+After verification and evidence collection, clean up the monitoring instance and lab-created AWS resources.
+
 ## Contents
 
 ```text
