@@ -1,77 +1,75 @@
-# Project 6: Full observability & security solution
+# Project 6: Full observability and security solution
 
-Submission workspace for extending the Project CI/CD containerized application with Prometheus, Grafana, CloudWatch, CloudTrail and GuardDuty.
+This project extends a containerized Node.js web application with monitoring, centralized logging and AWS security services. It combines Prometheus and Grafana for application and host visibility with CloudWatch Logs, CloudTrail and GuardDuty for operational logging and security monitoring.
 
-**Status: local monitoring is working.** The copied CI/CD app exposes `/metrics`, and Prometheus, Node Exporter and Grafana have been tested locally. A Grafana dashboard and alert have been created in the running instance but still need to be exported to the repository. The CloudWatch log group has been created; the remaining AWS setup, evidence and report are still in progress.
+## Architecture
 
-The app exposes `http_requests_total` and `http_errors_total` by method, route and status code, and `http_request_duration_seconds` by method and route. Error series appear after a 5xx response; 4xx responses are counted as requests but not server errors. Metrics scrapes are excluded from these request metrics. See the [Prometheus notes](prometheus/README.md) for an error-rate query. Run the app tests with `cd app && npm test`.
-
-For alert verification only, start the app container with `ENABLE_TEST_ERROR_ROUTE=true` and send requests to `GET /__test/error` to produce intentional 500 responses. The route is disabled by default; remove the setting and restart the container after the test.
-
-## Target architecture
-
-The proposed setup separates the application and monitoring services across two EC2 instances. Prometheus and Grafana run as containers on the monitoring instance.
+The target architecture separates the application host from the monitoring host. The application exposes Prometheus metrics; Node Exporter provides host metrics; Prometheus collects them; and Grafana displays them and evaluates the high-error-rate alert. Docker forwards container output to CloudWatch Logs. CloudTrail delivers account activity logs to an encrypted S3 bucket, while GuardDuty analyzes AWS activity for potential threats.
 
 ```mermaid
 flowchart LR
     User --> App
-
-    subgraph AppEC2["Application EC2 instance"]
-        App["Existing Node.js app<br/>Docker container · /metrics"]
-        Node["Node Exporter<br/>host metrics"]
-        App -->|container logs| Driver["Docker awslogs driver"]
+    subgraph Application host
+        App["Node.js app · /metrics"]
+        Node["Node Exporter"]
+        App -->|container output| Logs["Docker awslogs driver"]
     end
-
-    subgraph MonitorEC2["Monitoring EC2 instance"]
+    subgraph Monitoring host
         Prom["Prometheus"]
-        Grafana["Grafana<br/>dashboards and alerts"]
+        Grafana["Grafana"]
         Grafana -->|queries| Prom
     end
-
-    Prom -->|scrapes /metrics| App
-    Prom -->|scrapes host metrics| Node
-    Driver --> CW["CloudWatch Logs"]
-
-    AWS["AWS account activity"] --> Trail["CloudTrail"]
-    Trail --> S3["S3 bucket<br/>encryption + lifecycle policy"]
-    AWS --> GD["GuardDuty<br/>security findings"]
+    Prom -->|scrapes| App
+    Prom -->|scrapes| Node
+    Logs --> CloudWatch["CloudWatch Logs"]
+    Activity["AWS account activity"] --> CloudTrail["CloudTrail"]
+    CloudTrail --> S3["Encrypted S3 log bucket"]
+    Activity --> GuardDuty["GuardDuty findings"]
 ```
 
-- **Metrics and alerts:** Extend the application to expose `/metrics`. Prometheus scrapes the application and Node Exporter, and Grafana displays latency, requests per second and error rates. Configure an alert for an error rate above 5%, then generate errors to verify it fires.
-- **Application logs:** Docker's [`awslogs` driver](https://docs.docker.com/engine/logging/drivers/awslogs/) sends container logs to CloudWatch Logs.
-- **Account activity:** CloudTrail records AWS activity and delivers logs to an S3 bucket configured with encryption and a lifecycle policy.
-- **Threat detection:** GuardDuty analyzes AWS activity and produces security findings. It receives an independent stream of CloudTrail management events, as described in the [GuardDuty documentation](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_data-sources.html).
+The planned deployment uses Terraform for AWS infrastructure, Ansible to configure the EC2 host and deploy the container, and Jenkins to build and publish the container image. Systems Manager is the intended connection to the application host. The EC2 and Ansible work remains in progress.
 
-After verification and evidence collection, clean up the monitoring instance and lab-created AWS resources.
+## Monitoring
 
-## Contents
+The Express app exposes `/metrics` using `prom-client`. Requests to the metrics endpoint are excluded from application request measurements.
+
+| Metric | Purpose | Labels |
+|---|---|---|
+| `http_requests_total` | Counts HTTP requests | method, route, status code |
+| `http_errors_total` | Counts HTTP 5xx responses | method, route, status code |
+| `http_request_duration_seconds` | Histogram of request duration | method, route |
+
+The local Prometheus configuration scrapes the app and Node Exporter every 15 seconds. Grafana uses Prometheus as a provisioned data source. A dashboard has been created locally with requests per second, p95 request latency and error-rate panels. A Grafana-managed alert was tested with an error rate above 5% and a one-minute pending period.
+
+The error-rate query and its limitations are documented in [prometheus/README.md](prometheus/README.md). In particular, new labeled error series require multiple scrapes before `rate()` can calculate a rate. The p95 latency is an estimate from histogram buckets. In the local Compose setup, Node Exporter shares the host PID namespace and reads the host filesystem, but network metrics can reflect the container network namespace.
+
+The application also has an opt-in test endpoint, `/__test/error`, which returns a deliberate 500 response when `ENABLE_TEST_ERROR_ROUTE=true`. It is disabled by default.
+
+## Logging and security
+
+- **CloudWatch Logs:** Terraform defines `/project6/app` in `eu-west-1` with seven-day retention. An optional Compose configuration selects Docker's `awslogs` driver. Log delivery was verified on an earlier EC2 test instance, which has since been removed; the current EC2 deployment workflow is being revised.
+- **CloudTrail:** Account activity logging and delivery to an encrypted S3 bucket with a lifecycle policy are planned.
+- **GuardDuty:** Threat detection and verification of findings are planned.
+
+CloudTrail and GuardDuty have not yet been configured or verified for this project. The current application emits a startup log, but does not yet log each HTTP request.
+
+## Project structure
 
 ```text
-app/                       Existing CI/CD application to extend
-prometheus/                Scrape configuration and alert rules
-grafana/                   Dashboard JSON and provisioning configuration
-aws/
-  cloudwatch/              Container log configuration and notes
-  cloudtrail/              Trail, encrypted S3 storage and lifecycle notes
-  guardduty/               Detector configuration and verification notes
-evidence/
-  tools/                   Tool versions and screenshots
-  monitoring/              Dashboards, targets and triggered alert screenshots
-  aws/                     CloudWatch, CloudTrail and GuardDuty evidence
-report/                    Two-page report
+app/                         Express application, Dockerfile and tests
+compose.yaml                 Local app, Prometheus, Node Exporter and Grafana
+compose.cloudwatch.yaml      Optional CloudWatch logging override
+prometheus/                  Scrape configuration and monitoring notes
+grafana/                     Data source provisioning and dashboard location
+aws/cloudwatch/              Log group Terraform configuration
+aws/cloudtrail/              CloudTrail work area
+aws/guardduty/               GuardDuty work area
+evidence/                    Monitoring, tool and AWS evidence locations
+report/                      Two-page report work area
 ```
 
-Each folder contains guidance on what to add. Replace the starter notes with actual configurations and evidence as the lab progresses. Keep the application, configurations and evidence in this folder when publishing it as a standalone GitHub repository.
+## Current status
 
-## Completion checklist
+Local monitoring and the high-error-rate alert have been exercised with generated traffic. The Grafana dashboard and alert configuration have not yet been exported into the repository. The AWS log group exists, but the final EC2 deployment and end-to-end logging workflow are not yet complete. CloudTrail, GuardDuty, submission evidence and the report remain in progress.
 
-- [x] Add application metrics at `/metrics` and verify they are exposed.
-- [ ] Run Prometheus and Node Exporter; configure and verify scraping of the app and host.
-- [ ] Connect Grafana to Prometheus and export a dashboard showing latency, requests per second and error rates.
-- [ ] Configure a high-error-rate alert above 5% and capture evidence of it firing.
-- [ ] Configure Docker container logs to stream to CloudWatch Logs and capture output.
-- [ ] Enable CloudTrail and GuardDuty; store trail logs in an encrypted S3 bucket with lifecycle policies.
-- [ ] Verify and capture CloudTrail events and GuardDuty detection evidence.
-- [ ] Record tool versions, complete the two-page report and clean up lab resources after verification.
-
-Before publishing, remove credentials, tokens, private keys, account-sensitive information and other secrets from files and screenshots. Review AWS costs and verify the resources selected for cleanup.
+The previous EC2 test instance and its app-package bucket were removed. A separate private S3 bucket exists for temporary Ansible Systems Manager transfers; it is not an application image registry. Infrastructure and local development resources may incur charges until cleaned up.
