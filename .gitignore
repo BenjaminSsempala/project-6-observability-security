@@ -1,4 +1,9 @@
 node_modules/
+.venv/
+ansible/collections/
+ansible/.tools/
+ansible/.ssh/
+ansible/inventory/hosts.yml
 .env
 .env.*
 !.env.example
@@ -9,3 +14,4 @@ node_modules/
 .terraform/
 terraform.tfvars
 .DS_Store
+/INSTRUCTIONS.md
