@@ -16,6 +16,7 @@ RUN npm test
 
 # ---- runtime: small final image with only what the app needs 
 FROM node:22-alpine AS runtime
+RUN apk upgrade --no-cache
 ENV NODE_ENV=production
 # npm, corepack and yarn aren't needed to run the app and carry their own CVEs
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
