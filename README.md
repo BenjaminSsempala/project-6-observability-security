@@ -27,7 +27,7 @@ flowchart LR
     Activity --> GuardDuty["GuardDuty findings"]
 ```
 
-The planned deployment uses Terraform for AWS infrastructure, Ansible to configure the EC2 host and deploy the container, and Jenkins to build and publish the container image. Systems Manager is the intended connection to the application host. The EC2 and Ansible work remains in progress.
+The planned deployment uses Terraform for AWS infrastructure, Ansible to configure the EC2 host over SSH, and Jenkins to build and publish the container image and deploy it over SSH. SSH access is configured; the end-to-end deployment workflow remains to be tested.
 
 ## Monitoring
 
@@ -72,4 +72,4 @@ report/                      Two-page report work area
 
 Local monitoring and the high-error-rate alert have been exercised with generated traffic. The Grafana dashboard and alert configuration have not yet been exported into the repository. The AWS log group exists, but the final EC2 deployment and end-to-end logging workflow are not yet complete. CloudTrail, GuardDuty, submission evidence and the report remain in progress.
 
-The previous EC2 test instance and its app-package bucket were removed. A separate private S3 bucket exists for temporary Ansible Systems Manager transfers; it is not an application image registry. Infrastructure and local development resources may incur charges until cleaned up.
+The previous EC2 test instance and its app-package bucket were removed. A replacement host was prepared with Ansible; Ansible and Jenkins now connect to it over SSH. The S3 bucket used earlier for Ansible Systems Manager transfers has been removed. Infrastructure and local development resources may incur charges until cleaned up.
