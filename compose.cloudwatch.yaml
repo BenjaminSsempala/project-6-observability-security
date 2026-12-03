@@ -1,0 +1,7 @@
+services:
+  app:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: eu-west-1
+        awslogs-group: /project6/app
