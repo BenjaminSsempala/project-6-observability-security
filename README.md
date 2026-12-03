@@ -2,7 +2,11 @@
 
 Submission workspace for extending the Project CI/CD containerized application with Prometheus, Grafana, CloudWatch, CloudTrail and GuardDuty.
 
-**Status: starter structure only.** The app is copied from the local `cicd-jenkins-pipeline` project; it does not yet expose `/metrics`. Monitoring and AWS services have not been configured or verified, and evidence and the report still need to be added.
+**Status: local monitoring is working.** The copied CI/CD app exposes `/metrics`, and Prometheus, Node Exporter and Grafana have been tested locally. A Grafana dashboard and alert have been created in the running instance but still need to be exported to the repository. The CloudWatch log group has been created; the remaining AWS setup, evidence and report are still in progress.
+
+The app exposes `http_requests_total` and `http_errors_total` by method, route and status code, and `http_request_duration_seconds` by method and route. Error series appear after a 5xx response; 4xx responses are counted as requests but not server errors. Metrics scrapes are excluded from these request metrics. See the [Prometheus notes](prometheus/README.md) for an error-rate query. Run the app tests with `cd app && npm test`.
+
+For alert verification only, start the app container with `ENABLE_TEST_ERROR_ROUTE=true` and send requests to `GET /__test/error` to produce intentional 500 responses. The route is disabled by default; remove the setting and restart the container after the test.
 
 ## Target architecture
 
@@ -61,7 +65,7 @@ Each folder contains guidance on what to add. Replace the starter notes with act
 
 ## Completion checklist
 
-- [ ] Add application metrics at `/metrics` and verify they are exposed.
+- [x] Add application metrics at `/metrics` and verify they are exposed.
 - [ ] Run Prometheus and Node Exporter; configure and verify scraping of the app and host.
 - [ ] Connect Grafana to Prometheus and export a dashboard showing latency, requests per second and error rates.
 - [ ] Configure a high-error-rate alert above 5% and capture evidence of it firing.
