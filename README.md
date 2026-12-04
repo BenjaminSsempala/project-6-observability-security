@@ -6,41 +6,9 @@ This project extends a containerized Node.js web application with monitoring, ce
 
 Everything runs in `eu-west-1`. Jenkins (on the controller machine) builds, scans and deploys the app; Ansible configures the EC2 host and runs the monitoring stack on it; Terraform manages the AWS resources.
 
-```mermaid
-flowchart LR
-    subgraph Controller["Controller machine"]
-        Jenkins["Jenkins pipeline<br/>test · build · Trivy scan · push"]
-        Ansible["Ansible<br/>docker + monitoring roles"]
-        Browser["Browser"]
-    end
+![Architecture: the controller runs Jenkins, Ansible and Terraform; Jenkins pushes the image to Docker Hub and deploys it to EC2 over SSH; on EC2, Prometheus scrapes the app and Node Exporter and Grafana queries Prometheus; the app logs to CloudWatch; CloudTrail writes to an encrypted S3 bucket; GuardDuty analyses account activity](docs/architecture.png)
 
-    DockerHub[("Docker Hub<br/>project6-app:BUILD")]
-
-    subgraph AWS["AWS account · eu-west-1"]
-        subgraph EC2["EC2 t3.small · Amazon Linux 2023<br/>security group: SSH from the controller /32 only"]
-            App["project6-app<br/>:3000 /metrics /health"]
-            NodeExp["Node Exporter<br/>127.0.0.1:9100"]
-            Prom["Prometheus<br/>127.0.0.1:9090"]
-            Grafana["Grafana<br/>127.0.0.1:3001<br/>dashboard + alert (provisioned)"]
-            Prom -->|scrape 15s| App
-            Prom -->|scrape 15s| NodeExp
-            Grafana -->|PromQL| Prom
-        end
-        CWL["CloudWatch Logs<br/>/project6/app"]
-        CT["CloudTrail<br/>project6-trail"]
-        S3[("S3 bucket<br/>SSE-S3 · public access blocked<br/>IA at 30 days · expire at 90")]
-        GD["GuardDuty<br/>existing detector"]
-    end
-
-    Jenkins -->|push image| DockerHub
-    Jenkins -->|SSH: pull, run, health check| App
-    DockerHub -->|docker pull| EC2
-    Ansible -->|SSH| EC2
-    Browser -->|SSH tunnel :13001 / :19090| Grafana
-    App -->|awslogs driver| CWL
-    CT -->|log files + digests| S3
-    CT -.->|account events| GD
-```
+The diagram source is [docs/architecture.excalidraw](docs/architecture.excalidraw); open it at [excalidraw.com](https://excalidraw.com) to edit it, then export it over `docs/architecture.png`.
 
 | Component | Where it runs | Managed by |
 |---|---|---|
@@ -98,6 +66,7 @@ aws/ec2/                      EC2 host, security group and IAM role (Terraform)
 aws/cloudwatch/               Log group (Terraform)
 aws/cloudtrail/               Trail and encrypted, lifecycle-managed S3 bucket (Terraform)
 aws/guardduty/                GuardDuty notes (existing detector)
+docs/                         Architecture diagram (PNG and editable Excalidraw source)
 evidence/                     Screenshots and command output
 report/                       Two-page report
 ```
