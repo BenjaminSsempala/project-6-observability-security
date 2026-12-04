@@ -1,0 +1,17 @@
+# Tool versions and service status, captured 2026-12-04T05:39Z
+
+## Prometheus, Node Exporter, Grafana (containers on the EC2 host)
+prometheus, version 3.15.1 (branch: HEAD, revision: bae3eced0a5369e050e83ea73bc381d7c4b1a719)
+node_exporter, version 1.9.1 (branch: HEAD, revision: f2ec547b49af53815038a50265aa2adcd1275959)
+grafana {
+  "database": "ok",
+  "version": "13.3.2",
+  "commit": "bd754986872f554d30a147ebd605a7fe15881a28"
+}
+
+## AWS
+aws-cli/2.38.1 Python/3.14.6 Linux/7.0.0-44-generic exe/x86_64.ubuntu.24
+
+CloudWatch Logs: log group /project6/app, retention 7 days
+CloudTrail: trail project6-trail, logging true, latest delivery 2026-12-04T07:38:54.151000+02:00
+GuardDuty: detector ENABLED, findings published every six hours
