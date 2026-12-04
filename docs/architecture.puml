@@ -1,0 +1,76 @@
+@startuml architecture
+' UML deployment diagram for Project 6.
+' Render: java -jar plantuml.jar -tpng docs/architecture.puml
+!pragma layout smetana
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam dpi 150
+skinparam nodesep 40
+skinparam ranksep 70
+skinparam ArrowColor #444444
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #999999
+
+title Project 6 · UML deployment diagram
+
+node "Controller laptop" <<device>> as laptop #F1F3F5 {
+  node "Jenkins" <<executionEnvironment>> as jenkins #FFE8CC {
+    artifact "Jenkinsfile" as jenkinsfile
+  }
+  node "Ansible" <<executionEnvironment>> as ansible #FFE3E3 {
+    artifact "site.yml\nroles: docker, monitoring" as playbook
+  }
+  node "Terraform" <<executionEnvironment>> as terraform #E5DBFF {
+    artifact "aws/ec2\naws/cloudwatch\naws/cloudtrail" as tfconfig
+  }
+  node "Web browser" <<executionEnvironment>> as browser #F8F9FA
+}
+
+node "Docker Hub" <<executionEnvironment>> as hub #D0EBFF {
+  artifact "project6-app:BUILD" <<image>> as image
+}
+
+node "AWS account · eu-west-1" <<cloud>> as aws #FFF9DB {
+  node "EC2 t3.small · Amazon Linux 2023\nsecurity group: inbound SSH :22 only, from the controller /32" <<device>> as ec2 #EBFBEE {
+    node "Docker Engine" <<executionEnvironment>> as docker #FFFFFF {
+      node "project6-app\n:3000 /metrics /health" <<container>> as app #D3F9D8
+      node "node-exporter\n127.0.0.1:9100" <<container>> as nodeexp #FFF3BF
+      node "prometheus\n127.0.0.1:9090" <<container>> as prom #FFE8CC {
+        artifact "prometheus.yml" as promcfg
+      }
+      node "grafana\n127.0.0.1:3001" <<container>> as grafana #FFD8A8 {
+        artifact "dashboard JSON\nalert rule" as grafcfg
+      }
+    }
+  }
+  node "CloudWatch Logs" <<service>> as cwl #D0EBFF {
+    artifact "/project6/app\n7-day retention" as loggroup
+  }
+  node "CloudTrail" <<service>> as ct #E5DBFF {
+    artifact "project6-trail\nlog file validation" as trail
+  }
+  node "Amazon S3" <<service>> as s3 #C3FAE8 {
+    artifact "log bucket\nSSE-S3, public access blocked\nIA 30 d, expire 90 d" as bucket
+  }
+  node "GuardDuty" <<service>> as gd #FFE3E3 {
+    artifact "detector\n(pre-existing)" as detector
+  }
+}
+
+' Communication paths
+jenkins -- hub : <<HTTPS>>\npush
+docker -- hub : <<HTTPS>>\npull image
+jenkins -- ec2 : <<SSH>>\ndeploy, health check
+ansible -- ec2 : <<SSH>>\nconfigure
+browser -- ec2 : <<SSH>>\ntunnel :3001 :9090
+app -- cwl : <<HTTPS>>\nawslogs driver
+ct -- s3 : <<HTTPS>>\nlog files, digests
+
+' Dependencies
+terraform ..> aws : <<provision>>
+prom ..> app : <<scrape>>
+prom ..> nodeexp : <<scrape>>
+grafana ..> prom : <<PromQL>>
+gd ..> ct : <<analyse>>
+@enduml
