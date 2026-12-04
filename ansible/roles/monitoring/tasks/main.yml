@@ -1,0 +1,94 @@
+---
+- name: Create the monitoring config folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /opt/monitoring
+    - /opt/monitoring/grafana-datasources
+    - /opt/monitoring/grafana-dashboard-providers
+    - /opt/monitoring/grafana-dashboards
+    - /opt/monitoring/grafana-alerting
+
+- name: Copy the Prometheus config
+  ansible.builtin.copy:
+    src: prometheus.yml
+    dest: /opt/monitoring/prometheus.yml
+    mode: "0644"
+  register: prometheus_config
+
+- name: Copy the Grafana data source
+  ansible.builtin.copy:
+    src: datasource.yml
+    dest: /opt/monitoring/grafana-datasources/prometheus.yml
+    mode: "0644"
+  register: grafana_datasource
+
+- name: Copy the Grafana dashboard provider
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../grafana/provisioning/dashboards/dashboards.yml"
+    dest: /opt/monitoring/grafana-dashboard-providers/dashboards.yml
+    mode: "0644"
+  register: grafana_provider
+
+- name: Copy the Grafana dashboard
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../grafana/dashboards/app-observability.json"
+    dest: /opt/monitoring/grafana-dashboards/app-observability.json
+    mode: "0644"
+  register: grafana_dashboard
+
+- name: Copy the Grafana alert rule
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../grafana/provisioning/alerting/high-error-rate.yml"
+    dest: /opt/monitoring/grafana-alerting/high-error-rate.yml
+    mode: "0644"
+  register: grafana_alerting
+
+- name: Run Node Exporter
+  community.docker.docker_container:
+    name: node-exporter
+    image: quay.io/prometheus/node-exporter:v1.9.1
+    network_mode: host
+    pid_mode: host
+    restart_policy: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=127.0.0.1:9100
+    volumes:
+      - /:/host:ro,rslave
+
+- name: Run Prometheus
+  community.docker.docker_container:
+    name: prometheus
+    image: prom/prometheus:v3.15.1
+    network_mode: host
+    restart_policy: unless-stopped
+    restart: "{{ prometheus_config.changed }}"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - /opt/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+- name: Run Grafana
+  community.docker.docker_container:
+    name: grafana
+    image: grafana/grafana:13.3.2
+    network_mode: host
+    restart_policy: unless-stopped
+    restart: >-
+      {{ grafana_datasource.changed or grafana_provider.changed
+         or grafana_dashboard.changed or grafana_alerting.changed }}
+    env:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3001"
+    volumes:
+      - /opt/monitoring/grafana-datasources:/etc/grafana/provisioning/datasources:ro
+      - /opt/monitoring/grafana-dashboard-providers:/etc/grafana/provisioning/dashboards:ro
+      - /opt/monitoring/grafana-dashboards:/etc/grafana/dashboards:ro
+      - /opt/monitoring/grafana-alerting:/etc/grafana/provisioning/alerting:ro
+      - grafana-data:/var/lib/grafana
