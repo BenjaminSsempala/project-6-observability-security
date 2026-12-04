@@ -8,6 +8,13 @@ Everything runs in `eu-west-1`. Jenkins (on the controller machine) builds, scan
 
 ![Architecture: the controller runs Jenkins, Ansible and Terraform; Jenkins pushes the image to Docker Hub and deploys it to EC2 over SSH; on EC2, Prometheus scrapes the app and Node Exporter and Grafana queries Prometheus; the app logs to CloudWatch; CloudTrail writes to an encrypted S3 bucket; GuardDuty analyses account activity](docs/architecture.png)
 
+Read it left to right:
+
+1. **Controller laptop.** Jenkins pushes each build's image to Docker Hub and deploys it to EC2 over SSH; Ansible configures the host over SSH; Terraform provisions the AWS resources; the browser reaches Grafana and Prometheus through an SSH tunnel.
+2. **Docker Hub** stores `project6-app:BUILD`, which the EC2 host pulls.
+3. **EC2, top row:** Grafana queries Prometheus with PromQL, Prometheus scrapes the app and Node Exporter, and the app's output goes to CloudWatch Logs through the `awslogs` driver.
+4. **AWS services, bottom row:** CloudTrail delivers log files and digests to the encrypted S3 bucket, and GuardDuty analyses account activity.
+
 This is a UML deployment diagram: 3D boxes are nodes (devices, execution environments, containers and AWS services), solid lines are communication paths labelled with their protocol, and dashed arrows are dependencies. The source is [docs/architecture.puml](docs/architecture.puml); edit it and re-render with `java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -tpng docs/architecture.puml` (the size limit stops PlantUML cropping the wide image).
 
 | Component | Where it runs | Managed by |
