@@ -1,7 +1,8 @@
 @startuml architecture
 ' UML deployment diagram for Project 6.
-' Render: java -jar plantuml.jar -tpng docs/architecture.puml
+' Render: java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -tpng docs/architecture.puml
 !pragma layout smetana
+left to right direction
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 16
 skinparam titleFontSize 22

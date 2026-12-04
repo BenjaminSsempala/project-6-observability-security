@@ -8,7 +8,7 @@ Everything runs in `eu-west-1`. Jenkins (on the controller machine) builds, scan
 
 ![Architecture: the controller runs Jenkins, Ansible and Terraform; Jenkins pushes the image to Docker Hub and deploys it to EC2 over SSH; on EC2, Prometheus scrapes the app and Node Exporter and Grafana queries Prometheus; the app logs to CloudWatch; CloudTrail writes to an encrypted S3 bucket; GuardDuty analyses account activity](docs/architecture.png)
 
-This is a UML deployment diagram: 3D boxes are nodes (devices, execution environments, containers and AWS services), solid lines are communication paths labelled with their protocol, and dashed arrows are dependencies. The source is [docs/architecture.puml](docs/architecture.puml); edit it and re-render with `java -jar plantuml.jar -tpng docs/architecture.puml`.
+This is a UML deployment diagram: 3D boxes are nodes (devices, execution environments, containers and AWS services), solid lines are communication paths labelled with their protocol, and dashed arrows are dependencies. The source is [docs/architecture.puml](docs/architecture.puml); edit it and re-render with `java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -tpng docs/architecture.puml` (the size limit stops PlantUML cropping the wide image).
 
 | Component | Where it runs | Managed by |
 |---|---|---|
