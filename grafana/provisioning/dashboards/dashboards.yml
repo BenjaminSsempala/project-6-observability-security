@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: project6
+    folder: Project 6
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

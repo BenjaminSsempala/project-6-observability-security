@@ -1,0 +1,42 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: app-alerts
+    folder: Project 6
+    interval: 1m
+    rules:
+      - uid: high-error-rate
+        title: High error rate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                100 * (sum(rate(http_errors_total{job="node-app"}[5m])) or vector(0))
+                / (sum(rate(http_requests_total{job="node-app"}[5m])) > 0)
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5% of requests are returning 5xx errors.
+          dashboardUId: project6-app
+          panelId: "2"
