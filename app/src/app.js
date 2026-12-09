@@ -31,6 +31,31 @@ const httpDuration = new client.Histogram({
   registers: [register],
 });
 
+// One JSON line per request, written to stdout. Docker's awslogs driver
+// ships stdout to CloudWatch, where Logs Insights can filter on each field.
+// Off by default under Jest (NODE_ENV=test); LOG_REQUESTS overrides either way.
+function logRequest({ req, res, route, seconds }) {
+  const enabled = process.env.LOG_REQUESTS
+    ? process.env.LOG_REQUESTS === 'true'
+    : process.env.NODE_ENV !== 'test';
+  if (!enabled) return;
+
+  let level = 'info';
+  if (res.statusCode >= 500) level = 'error';
+  else if (res.statusCode >= 400) level = 'warn';
+
+  console.log(JSON.stringify({
+    time: new Date().toISOString(),
+    level,
+    method: req.method,
+    route,
+    path: req.path, // path only: query strings can carry sensitive values
+    status: res.statusCode,
+    duration_ms: Math.round(seconds * 1000 * 10) / 10,
+    version: process.env.APP_VERSION || 'dev',
+  }));
+}
+
 app.use((req, res, next) => {
   if (req.path === '/metrics') {
     return next();
@@ -55,10 +80,12 @@ app.use((req, res, next) => {
       httpErrors.inc(labels);
     }
 
-    end({
+    const seconds = end({
       method: req.method,
       route,
     });
+
+    logRequest({ req, res, route, seconds });
   });
 
   next();
